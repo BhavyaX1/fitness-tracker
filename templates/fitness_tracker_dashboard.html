@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fitness Tracker Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --custom-primary: #005f73;
+            --custom-primary-dark: #004c5c;
+            --custom-light-green: #e6f8f5;
+            --custom-text-green: #006d5b;
+            --custom-light-orange: #fff4e6;
+            --custom-text-orange: #8c5a00;
+            --custom-light-blue: #e6f0ff;
+            --custom-text-blue: #004a99;
+        }
+        body { background-color: #f8f9fa; }
+        .chart-container { position: relative; width: 100%; height: 250px; max-height: 400px; }
+        @media (min-width: 640px) { .chart-container { height: 350px; } }
+        .navbar { background-color: var(--custom-primary) !important; }
+        .view-section { display: none; }
+        .view-section.active { display: block; }
+        .summary-card.calories-in { background-color: var(--custom-light-green); color: var(--custom-text-green); }
+        .summary-card.calories-out { background-color: var(--custom-light-orange); color: var(--custom-text-orange); }
+        .summary-card.net-calories { background-color: var(--custom-light-blue); color: var(--custom-text-blue); }
+        .summary-card { border: none; border-radius: 0.75rem; }
+        .trash-btn { border: none; background: none; color: #dc3545; padding: 0; margin-left: 10px; }
+        .trash-btn:hover { color: #a71d2a; }
+    </style>
+</head>
+<body class="font-sans text-dark">
+    <div id="app" class="min-vh-100">
+        <!-- Navbar -->
+        <nav class="navbar navbar-expand-lg navbar-dark shadow-sm">
+            <div class="container-fluid">
+                <a class="navbar-brand fw-bold" href="#"><i class="bi bi-heart-pulse-fill me-2"></i>Fitness Tracker</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain"><span class="navbar-toggler-icon"></span></button>
+                <div class="collapse navbar-collapse" id="navbarMain">
+                    <ul class="navbar-nav me-auto">
+                        <li class="nav-item"><button class="nav-link text-white active" data-view="home">Home</button></li>
+                        <li class="nav-item"><button class="nav-link text-white" data-view="food">Food</button></li>
+                        <li class="nav-item"><button class="nav-link text-white" data-view="exercise">Exercise</button></li>
+                        <li class="nav-item"><button class="nav-link text-white" data-view="weight">Weight</button></li>
+                    </ul>
+                    <div class="d-flex gap-2">
+                        <button onclick="foodModal.show()" class="btn btn-success btn-sm">Log Food</button>
+                        <button onclick="exerciseModal.show()" class="btn btn-warning btn-sm">Log Exercise</button>
+                        <button onclick="weightModal.show()" class="btn btn-light btn-sm">Log Weight</button>
+                        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="btn btn-danger btn-sm">Logout</button></form>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main class="container my-4">
+            <!-- HOME VIEW -->
+            <section id="home-view" class="view-section active">
+                <h2 class="h3 fw-bold text-dark mb-4">Dashboard</h2>
+                <!-- Summary Cards -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4"><div class="card summary-card calories-in p-3 text-center"><h4 class="h6">Calories In</h4><p class="display-4 my-0">{{ calories_in }}</p></div></div>
+                    <div class="col-md-4"><div class="card summary-card calories-out p-3 text-center"><h4 class="h6">Calories Out</h4><p class="display-4 my-0">{{ calories_out }}</p></div></div>
+                    <div class="col-md-4"><div class="card summary-card net-calories p-3 text-center"><h4 class="h6">Net Calories</h4><p class="display-4 my-0">{{ net_calories }}</p></div></div>
+                </div>
+                
+                <!-- BMI Calculator & Chart -->
+                <div class="row g-3 mb-4">
+                    <div class="col-lg-8">
+                        <div class="card shadow-sm h-100"><div class="card-body"><h3 class="card-title h5">Weight Progress</h3><div class="chart-container"><canvas id="weightChartHome"></canvas></div></div></div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="card shadow-sm h-100 bg-light">
+                            <div class="card-body text-center">
+                                <h4 class="h5 mb-3"><i class="bi bi-calculator"></i> BMI Calculator</h4>
+                                <div class="mb-3">
+                                    <label class="small text-muted">Height (cm)</label>
+                                    <input type="number" id="bmi-height" class="form-control text-center" placeholder="e.g. 175">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="small text-muted">Weight (kg)</label>
+                                    <input type="number" id="bmi-weight" class="form-control text-center" placeholder="e.g. 75">
+                                </div>
+                                <button onclick="calculateBMI()" class="btn btn-primary w-100 mb-3">Calculate</button>
+                                <h2 id="bmi-result" class="fw-bold mb-0">-</h2>
+                                <p id="bmi-status" class="small text-muted">Enter details</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Today's Logs -->
+                <div class="row g-3 mb-4">
+                    <div class="col-lg-6">
+                        <div class="card shadow-sm h-100"><div class="card-body"><h4 class="card-title h5">Today's Food</h4>
+                            <ul class="list-group list-group-flush">
+                                {% for log in todays_food %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div><span class="fw-semibold">{{ log.food_item.name }}</span> <small class="text-muted">({{ log.quantity }}x)</small></div>
+                                    <div class="d-flex align-items-center">
+                                        <span class="badge bg-success-subtle text-success-emphasis rounded-pill me-2">{% widthratio log.food_item.calories 1 log.quantity %} kcal</span>
+                                        <a href="/delete/food/{{ log.id }}/" class="trash-btn" onclick="return confirm('Delete this item?')"><i class="bi bi-trash"></i></a>
+                                    </div>
+                                </li>
+                                {% empty %} <li class="list-group-item text-muted">No food logged today.</li> {% endfor %}
+                            </ul>
+                        </div></div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="card shadow-sm h-100"><div class="card-body"><h4 class="card-title h5">Today's Exercise</h4>
+                            <ul class="list-group list-group-flush">
+                                {% for log in todays_exercise %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div><span class="fw-semibold">{{ log.name }}</span> <small class="text-muted">({{ log.duration }} min)</small></div>
+                                    <div class="d-flex align-items-center">
+                                        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill me-2">{{ log.calories_burned }} kcal</span>
+                                        <a href="/delete/exercise/{{ log.id }}/" class="trash-btn" onclick="return confirm('Delete this item?')"><i class="bi bi-trash"></i></a>
+                                    </div>
+                                </li>
+                                {% empty %} <li class="list-group-item text-muted">No exercise logged today.</li> {% endfor %}
+                            </ul>
+                        </div></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FOOD HISTORY VIEW -->
+            <section id="food-view" class="view-section">
+                <h2 class="h3 fw-bold mb-4">Food History</h2>
+                <div class="card shadow-sm p-3">
+                    <label>Select Date:</label>
+                    <input type="date" id="food-history-date" class="form-control mb-3" style="max-width: 200px;">
+                    <ul id="food-history-list" class="list-group list-group-flush"></ul>
+                </div>
+            </section>
+
+            <!-- EXERCISE HISTORY VIEW -->
+            <section id="exercise-view" class="view-section">
+                <h2 class="h3 fw-bold mb-4">Exercise History</h2>
+                <div class="card shadow-sm p-3">
+                    <label>Select Date:</label>
+                    <input type="date" id="exercise-history-date" class="form-control mb-3" style="max-width: 200px;">
+                    <ul id="exercise-history-list" class="list-group list-group-flush"></ul>
+                </div>
+            </section>
+
+            <!-- WEIGHT HISTORY VIEW -->
+            <section id="weight-view" class="view-section">
+                <h2 class="h3 fw-bold mb-4">Weight History</h2>
+                 <div class="card shadow-sm mb-4"><div class="card-body"><div class="chart-container"><canvas id="weightChartPage"></canvas></div></div></div>
+                 <div class="card shadow-sm"><div class="card-body"><ul id="weight-history-list" class="list-group"></ul></div></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODALS -->
+    <!-- Food Modal -->
+    <div class="modal fade" id="foodModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="{% url 'log_food' %}">
+            {% csrf_token %}
+            <div class="modal-header"><h5 class="modal-title">Log Food</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-3"><label class="form-label">Food Item</label>{{ food_form.food_item }}</div>
+                <div class="mb-3"><label class="form-label">Quantity</label>{{ food_form.quantity }}</div>
+                <hr>
+                <button type="button" class="btn btn-outline-secondary w-100 btn-sm" onclick="foodModal.hide(); customFoodModal.show()">+ Create New Custom Food</button>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-success">Save</button></div>
+        </form>
+    </div></div></div>
+
+    <!-- Custom Food Modal -->
+    <div class="modal fade" id="customFoodModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="{% url 'add_food_item' %}">
+            {% csrf_token %}
+            <div class="modal-header"><h5 class="modal-title">Add Custom Food</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="alert alert-info small">This food will be visible only to you.</div>
+                <div class="mb-3"><label class="form-label">Name</label>{{ custom_food_form.name }}</div>
+                <div class="mb-3"><label class="form-label">Calories</label>{{ custom_food_form.calories }}</div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="customFoodModal.hide(); foodModal.show()">Back</button><button type="submit" class="btn btn-primary">Create Food</button></div>
+        </form>
+    </div></div></div>
+
+    <!-- Exercise Modal -->
+    <div class="modal fade" id="exerciseModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="{% url 'log_exercise' %}">
+            {% csrf_token %}
+            <div class="modal-header"><h5 class="modal-title">Log Exercise</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-3"><label class="form-label">Name</label>{{ exercise_form.name }}</div>
+                <div class="mb-3"><label class="form-label">Duration (min)</label>{{ exercise_form.duration }}</div>
+                <div class="mb-3"><label class="form-label">Calories Burned</label>{{ exercise_form.calories_burned }}</div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-warning">Save</button></div>
+        </form>
+    </div></div></div>
+
+    <!-- Weight Modal -->
+    <div class="modal fade" id="weightModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="{% url 'log_weight' %}">
+            {% csrf_token %}
+            <div class="modal-header"><h5 class="modal-title">Log Weight</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-3"><label class="form-label">Weight (kg)</label>{{ weight_form.weight }}</div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </div></div></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        
+        const foodHistory = {{ food_history_json|safe }};
+        const exerciseHistory = {{ exercise_history_json|safe }};
+        const weightHistory = {{ weight_history_json|safe }};
+        
+
+        // --- MOCK DATA (For Preview purposes - Remove/Comment when deploying):
+        /* const foodHistory = [
+            { id: 1, date: new Date().toISOString().split('T')[0], quantity: 2, food_item__name: 'Apple', food_item__calories: 95 },
+            { id: 2, date: new Date().toISOString().split('T')[0], quantity: 1, food_item__name: 'Chicken Breast', food_item__calories: 165 }
+        ];
+        const exerciseHistory = [
+            { id: 1, date: new Date().toISOString().split('T')[0], name: 'Running', duration: 30, calories_burned: 300 }
+        ];
+        const weightHistory = [
+            { id: 1, date: '2023-11-01', weight: 80 },
+            { id: 2, date: '2023-11-10', weight: 79 },
+            { id: 3, date: new Date().toISOString().split('T')[0], weight: 78.5 }
+        ];
+        // --------------------------------------------------------- */
+
+        // --- INIT MODALS ---
+        const foodModal = new bootstrap.Modal(document.getElementById('foodModal'));
+        const customFoodModal = new bootstrap.Modal(document.getElementById('customFoodModal'));
+        const exerciseModal = new bootstrap.Modal(document.getElementById('exerciseModal'));
+        const weightModal = new bootstrap.Modal(document.getElementById('weightModal'));
+
+        // --- APPLY BOOTSTRAP STYLING TO DJANGO FORMS ---
+        document.querySelectorAll('input, select').forEach(el => el.classList.add('form-control'));
+
+        // --- HISTORY RENDERERS (With Delete Buttons) ---
+        function renderFoodHistory(dateStr) {
+            const list = document.getElementById('food-history-list');
+            list.innerHTML = '';
+            const logs = foodHistory.filter(log => log.date === dateStr);
+            if (logs.length === 0) list.innerHTML = '<li class="list-group-item text-muted">No logs for this date.</li>';
+            
+            logs.forEach(log => {
+                const li = document.createElement('li');
+                li.className = 'list-group-item d-flex justify-content-between';
+                const cals = Math.round(log.food_item__calories * log.quantity);
+                li.innerHTML = `
+                    <span>${log.food_item__name} (${log.quantity})</span> 
+                    <div class="d-flex align-items-center">
+                        <span class="badge bg-success-subtle text-success-emphasis me-2">${cals} kcal</span>
+                        <a href="/delete/food/${log.id}/" class="trash-btn" onclick="return confirm('Delete?')"><i class="bi bi-trash"></i></a>
+                    </div>`;
+                list.appendChild(li);
+            });
+        }
+
+        function renderExerciseHistory(dateStr) {
+            const list = document.getElementById('exercise-history-list');
+            list.innerHTML = '';
+            const logs = exerciseHistory.filter(log => log.date === dateStr);
+            if (logs.length === 0) list.innerHTML = '<li class="list-group-item text-muted">No logs for this date.</li>';
+            
+            logs.forEach(log => {
+                const li = document.createElement('li');
+                li.className = 'list-group-item d-flex justify-content-between';
+                li.innerHTML = `
+                    <span>${log.name} (${log.duration} min)</span> 
+                    <div class="d-flex align-items-center">
+                        <span class="badge bg-warning-subtle text-warning-emphasis me-2">${log.calories_burned} kcal</span>
+                        <a href="/delete/exercise/${log.id}/" class="trash-btn" onclick="return confirm('Delete?')"><i class="bi bi-trash"></i></a>
+                    </div>`;
+                list.appendChild(li);
+            });
+        }
+
+        // --- BMI CALCULATOR ---
+        function calculateBMI() {
+            const h = parseFloat(document.getElementById('bmi-height').value);
+            const w = parseFloat(document.getElementById('bmi-weight').value);
+            if(h > 0 && w > 0) {
+                const bmi = w / ((h/100) * (h/100));
+                document.getElementById('bmi-result').innerText = bmi.toFixed(1);
+                let status = "Normal";
+                if (bmi < 18.5) status = "Underweight";
+                else if (bmi >= 25 && bmi < 29.9) status = "Overweight";
+                else if (bmi >= 30) status = "Obese";
+                document.getElementById('bmi-status').innerText = status;
+            }
+        }
+
+        // --- CHARTS & LISTS ---
+        function renderCharts() {
+            const labels = weightHistory.map(e => e.date);
+            const data = weightHistory.map(e => e.weight);
+            const config = { type: 'line', data: { labels: labels, datasets: [{ label: 'Weight (kg)', data: data, borderColor: '#005f73', backgroundColor: 'rgba(0, 95, 115, 0.1)', fill: true, tension: 0.1 }] }, options: { responsive: true, maintainAspectRatio: false } };
+            new Chart(document.getElementById('weightChartHome').getContext('2d'), config);
+            new Chart(document.getElementById('weightChartPage').getContext('2d'), config);
+            
+            const wList = document.getElementById('weight-history-list');
+            [...weightHistory].reverse().forEach(log => {
+                wList.innerHTML += `<li class="list-group-item d-flex justify-content-between"><span>${log.date}</span> <div class="d-flex"><span>${log.weight} kg</span><a href="/delete/weight/${log.id}/" class="trash-btn" onclick="return confirm('Delete?')"><i class="bi bi-trash"></i></a></div></li>`;
+            });
+            
+            // Pre-fill BMI weight if available
+            if(data.length > 0) document.getElementById('bmi-weight').value = data[data.length - 1];
+        }
+
+        // --- EVENTS ---
+        document.querySelectorAll('[data-view]').forEach(btn => {
+            btn.addEventListener('click', e => {
+                document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+                document.querySelectorAll('[data-view]').forEach(el => el.classList.remove('active'));
+                document.getElementById(e.target.dataset.view + '-view').classList.add('active');
+                e.target.classList.add('active');
+            });
+        });
+        document.getElementById('food-history-date').addEventListener('change', e => renderFoodHistory(e.target.value));
+        document.getElementById('exercise-history-date').addEventListener('change', e => renderExerciseHistory(e.target.value));
+
+        // --- INIT ---
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('food-history-date').value = today;
+        document.getElementById('exercise-history-date').value = today;
+        renderFoodHistory(today);
+        renderExerciseHistory(today);
+        renderCharts();
+    </script>
+</body>
+</html>
