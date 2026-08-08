@@ -22,7 +22,7 @@ Installation
 
 Clone the repository:
 
-git clone [https://github.com/YOUR-USERNAME/fitness-tracker.git](https://github.com/YOUR-USERNAME/fitness-tracker.git)
+git clone https://github.com/BhavyaX1/fitness-tracker.git
 cd fitness-tracker
 
 

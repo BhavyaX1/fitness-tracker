@@ -11,7 +11,7 @@ class FoodItemAdmin(admin.ModelAdmin):
     list_display = ('name', 'calories')
     search_fields = ('name',)
 
-# 2. User Logs (Optional but helpful for debugging)
+# 2. User Logs
 # Registering these lets you see what your users are logging.
 @admin.register(FoodLog)
 class FoodLogAdmin(admin.ModelAdmin):
